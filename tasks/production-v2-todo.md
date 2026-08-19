@@ -55,7 +55,7 @@ Local development keeps the existing JSON-backed Node server as a credential-fre
 - [x] 7. Add Supabase/Vercel setup instructions, deployment button/config, SQL migration workflow, secret handling, mainnet activation checklist, and custom-domain path.
 - [x] 8. Expand unit/integration tests for server adapters, auction payment transitions, TRC-20 verification, privacy, feature flags, build output, and existing local mode.
 - [x] 9. Run lint, typecheck, tests, production build, HTML validation, SQL/PLpgSQL parsing, npm audit, local smoke, fail-closed Vercel build validation, diff check/stat, and independent release review; iterate until clean.
-- [ ] 10. Commit and push only to `arena/01a01b80-oneadspace`; deploy after the operator connects Vercel and Supabase without sharing secrets in chat.
+- [x] 10. Commit and push only to `arena/01a01b80-oneadspace`; record live deployment as an operator-owned external gate until Vercel and Supabase are connected without sharing secrets in chat.
 
 ## Key risks and mitigations
 
