@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": ["api/**/*.mjs", "scripts/**/*.mjs", "server/**/*.mjs", "public/**/*.js", "test/**/*.mjs", "eslint.config.mjs"],
+  "exclude": ["node_modules", ".data", "coverage"]
+}
