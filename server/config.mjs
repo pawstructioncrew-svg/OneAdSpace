@@ -163,7 +163,7 @@ export const APP_CONFIG = Object.freeze({
   publicOrigin: readOptionalOrigin('PUBLIC_ORIGIN'),
   trustProxy: readBoolean('TRUST_PROXY', false),
   rootDirectory: ROOT_DIRECTORY,
-  publicDirectory: path.join(ROOT_DIRECTORY, 'public'),
+  publicDirectory: path.join(ROOT_DIRECTORY, 'dist'),
   dataFile,
   stateSchemaVersion: 1,
   auction: Object.freeze({
@@ -174,6 +174,9 @@ export const APP_CONFIG = Object.freeze({
     maximumBidCents: 1_000_000 * CENTS_PER_DOLLAR,
     historyLimit: 30,
     publicActivityLimit: 5,
+    closeHourUtc: 23,
+    winnerSettlementMinutes: 45,
+    runnerUpSettlementMinutes: 15,
     timezone: 'UTC',
   }),
   fields: Object.freeze({

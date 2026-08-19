@@ -2,26 +2,36 @@
 
 **One site. One ad. One day.**
 
-OneAdSpace is a deliberately scarce media product: today’s page contains one commercial placement, and tomorrow’s single slot is awarded through a live UTC auction. A new anonymous “Daily Internet Pulse” gives visitors one small reason to return each day without adding feeds, tracking, or more inventory.
+OneAdSpace is a radically scarce media product: the page contains one commercial placement, and tomorrow’s entire slot is awarded through one live auction. Bidding closes at 23:00 UTC, the leader receives a private USDT settlement window, and only a confirmed payer becomes the next day’s ad.
 
-## What works
+## Production architecture
 
-- One server-authoritative auction for the next UTC day
-- Atomic file persistence with no database or cloud account required
-- Minimum-bid and increment enforcement on the server
-- Automatic midnight rollover: the winner becomes the next day’s only ad
-- Live bid and pulse updates through Server-Sent Events
-- One anonymous pulse response per browser/day using salted voter hashes
-- Explicit public DTOs that never expose bidder email or future destination URL
-- Request size limits, mutation rate limits, same-origin writes, CSP, and production security headers
-- Responsive, keyboard-accessible UI with reduced-motion support
-- Honest empty state—no invented bidders, traffic, or sale history
+```text
+Vercel (.vercel.app + API functions)
+       │
+       ├── Supabase Postgres — atomic auction authority
+       ├── Supabase Realtime — sanitized live events
+       └── TronGrid — read-only confirmed USDT TRC-20 verification
+```
 
-## Product boundary
+Production does not use browser state or a Vercel process as auction authority. Postgres row locks serialize concurrent bids and payment claims. Bidder email, bidder hashes, unpublished URLs, payment payloads, and Supabase server credentials are never exposed through public state or Realtime.
 
-This repository implements the auction, winner publication, and private capture of the winning bidder’s contact data. It **does not charge cards, send invoices, or send email**. Before accepting real-money bids, connect a payment/settlement provider and have the bid commitment reviewed for the jurisdictions where the product will operate. Until then, the operator can settle with the winner using the private contact stored in the protected runtime data file.
+## Product capabilities
 
-## Quick start
+- One ad rendered for each UTC day
+- Live, server-authoritative bidding for tomorrow’s slot
+- 23:00 UTC close, 45-minute leader settlement, 15-minute runner-up fallback
+- Direct-wallet USDT TRC-20 settlement without private-key custody
+- Confirmed transaction, contract, recipient, exact amount, timestamp, and uniqueness verification
+- Supabase Postgres persistence and Realtime browser refresh
+- One anonymous Daily Internet Pulse response per browser/day
+- Database-backed rate limits, RLS, least-privilege grants, and private-data redaction
+- Vercel deployment config and free HTTPS subdomain; minute-precise Supabase Cron advancement
+- Credential-free local fallback for development and tests
+- Kinetic generative “one signal” visual identity with reduced-motion support
+- Honest empty state with no invented sales, audience, or bidder numbers
+
+## Local development
 
 Requirements: Node.js 22 or newer.
 
@@ -30,90 +40,65 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:4173](http://localhost:4173). Runtime state is created at `.data/one-ad-space.json` on first request.
-
-For a production-style start:
+Open [http://localhost:4173](http://localhost:4173). Local mode builds the same browser bundle but uses the JSON-backed Node adapter and SSE, so no external credentials are needed. Runtime state is stored in ignored `.data/` files.
 
 ```bash
-cp .env.example .env
-# Export the values from .env through your host/process manager.
-NODE_ENV=production npm start
-```
-
-The server binds to `0.0.0.0` by default so it works in containers and behind a reverse proxy.
-
-## Configuration
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `HOST` | `0.0.0.0` | Bind address |
-| `PORT` | `4173` | HTTP port |
-| `NODE_ENV` | `development` | Enables production-only HSTS and anti-framing headers when set to `production` |
-| `DATA_FILE` | `.data/one-ad-space.json` | Persistent state path; relative paths resolve from the repository root |
-| `TRUST_PROXY` | `false` | Uses the first proxy-provided client address for mutation limiting when explicitly enabled |
-| `PUBLIC_ORIGIN` | empty | Optional canonical origin accepted for same-origin writes |
-| `VOTER_HASH_SALT` | local development value | Salt used before browser voter IDs are persisted; replace in production |
-
-Business rules and field limits are centralized in [`server/config.mjs`](server/config.mjs). Invalid numeric or boolean environment values fail at startup instead of silently falling back.
-
-### Production checklist
-
-1. Use a long random `VOTER_HASH_SALT` and keep it out of Git.
-2. Put the service behind TLS and a trusted reverse proxy; set `TRUST_PROXY=false` if clients connect directly.
-3. Run exactly one application process against a given `DATA_FILE`; use a transactional database before scaling horizontally.
-4. Mount the directory containing `DATA_FILE` on durable storage and back it up.
-5. Restrict operating-system access to the state file—it contains bidder contact emails.
-6. Connect payment settlement and transactional email before marketing bids as paid purchases.
-7. Add moderation/approval policy for advertiser copy and destination URLs.
-8. Run `npm ci && npm run check` in CI before deployment.
-
-## Commands
-
-```bash
-npm run dev        # restart the Node server when source files change
-npm start          # run the server once
+npm run build      # bundle browser assets into dist/
 npm run lint       # ESLint
-npm run typecheck  # strict TypeScript checking over JavaScript/JSDoc
-npm test           # Node unit and HTTP integration tests
-npm run check      # lint + typecheck + tests
+npm run typecheck  # strict JS/JSDoc checking
+npm run validate:sql # PostgreSQL + PL/pgSQL parser validation
+npm test           # build + Node unit/integration tests
+npm run check      # full automated gate
 ```
 
-## HTTP surface
+## Deploy and obtain the URL
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/` | Product page |
-| `GET` | `/health` | Liveness response |
-| `GET` | `/api/state` | Redacted current ad, auction, pulse, and public proof |
-| `GET` | `/api/events` | SSE stream of live state |
-| `POST` | `/api/bids` | Validate and place a bid |
-| `POST` | `/api/pulse/votes` | Cast one daily pulse vote |
+Follow **[Production deployment: Supabase + Vercel](docs/deployment.md)**.
 
-The browser sends a random `X-Visitor-Id` for vote deduplication. Only its salted SHA-256 digest is persisted. Bidder emails and unpublished campaign URLs never appear in the public auction state or SSE feed.
+The required operator steps are:
 
-## Architecture
+1. Create/link a Supabase project and apply the included migration.
+2. Import this GitHub repository into Vercel.
+3. Set Supabase variables in Vercel without sharing secrets in chat or Git.
+4. Deploy to receive the free HTTPS `.vercel.app` URL.
+5. Test settlement in `sandbox` mode.
+6. Configure a public TRON receiving address and server-only TronGrid key only when mainnet activation is legally and operationally approved.
+
+This workspace has GitHub authentication but no connected Supabase or Vercel account, so code can be pushed here but an operator-owned live URL cannot be created until those accounts are connected.
+
+## Settlement modes
+
+| Mode | Behavior |
+| --- | --- |
+| `disabled` | No receiving address or payable action is exposed |
+| `sandbox` | Full winner/payment/database state machine, but no funds move |
+| `mainnet` | Confirmed USDT TRC-20 transfers are verified through TronGrid |
+
+Mainnet fails closed unless Supabase secrets, voter salt, TronGrid key, a checksum-valid receiving address, and `LEGAL_MAINNET_ACKNOWLEDGED=true` are present. This flag is an operational guard, not a substitute for legal advice.
+
+See [Auction and settlement lifecycle](docs/auction-lifecycle.md) for exact state transitions and verification invariants.
+
+## Supabase security model
+
+The migration in [`supabase/migrations`](supabase/migrations/202608190001_one_ad_space.sql) enables RLS on every table and revokes anonymous access to auctions, bids, ads, payments, pulse identities, and rate limits. Anonymous clients can only select sanitized rows from `oas_public_events` for Realtime fan-out. Mutations run through server-held Supabase credentials and tightly granted `SECURITY DEFINER` functions with an empty search path.
+
+Contact retention is bounded: losing bidder email is removed when the auction completes; winner email is removed after 30 days. Public events are retained for seven days.
+
+## Repository map
 
 ```text
-Browser (semantic HTML + CSS + ES module)
-       │  REST writes / SSE reads
-       ▼
-Node HTTP server
-       │
-AuctionService (validation, UTC rollover, public redaction)
-       │
-JsonStore (serialized mutations, atomic write + rename)
-       ▼
-.data/one-ad-space.json
+api/                         Vercel production functions
+public/                      Source HTML, CSS, and browser module
+scripts/build.mjs            Browser bundle + public runtime config
+server/supabase-service.mjs  Production Supabase adapter
+server/tron-verifier.mjs     Read-only TRC-20 verification
+server/                      Local fallback and shared validation
+supabase/migrations/         Schema, RLS, RPC, state machine, Realtime
+vercel.json                  Build, security headers, and API functions
+test/                        Local, production-adapter, payment, and HTTP tests
+tasks/                       Plans and independent reviews
 ```
 
-The intentionally small architecture follows KISS: one deployable process, no runtime packages, and one replaceable persistence boundary. If write volume or multi-instance deployment requires a database later, `JsonStore` is the seam to replace; that complexity is not included before it is needed.
+## Commercial and legal boundary
 
-## Verification
-
-Tests cover date boundaries, invalid dates, bid privacy, stale bids, unsafe URLs, midnight winner publication, one-vote enforcement, persistence, security headers, static delivery, and API errors. The full local gate is:
-
-```bash
-npm run check
-```
-
-See [`tasks/one-ad-space-todo.md`](tasks/one-ad-space-todo.md) for the implementation decisions, risk analysis, and release checklist.
+Selling placement on an operator-owned page can still constitute advertising/service activity. Stablecoin settlement does not remove incorporation, tax, AML/sanctions, advertising, consumer, or payment-law obligations. Obtain jurisdiction-specific advice before enabling mainnet. The application deliberately defaults to no real-money collection.

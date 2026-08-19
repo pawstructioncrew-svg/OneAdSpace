@@ -12,6 +12,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["server/**/*.mjs", "public/**/*.js", "test/**/*.mjs", "eslint.config.mjs"],
+  "include": ["api/**/*.mjs", "scripts/**/*.mjs", "server/**/*.mjs", "public/**/*.js", "test/**/*.mjs", "eslint.config.mjs"],
   "exclude": ["node_modules", ".data", "coverage"]
 }

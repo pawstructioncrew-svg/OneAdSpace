@@ -32,6 +32,16 @@ export function addUtcDays(dayKey, numberOfDays) {
   return getUtcDayKey(date);
 }
 
+/** @param {string} dayKey @param {number} hour */
+export function getUtcDayAtHour(dayKey, hour) {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new TypeError('hour must be an integer between 0 and 23.');
+  }
+  const date = parseUtcDayKey(dayKey);
+  date.setUTCHours(hour);
+  return date.toISOString();
+}
+
 /** @param {string} dayKey */
 export function getUtcDayEnd(dayKey) {
   return parseUtcDayKey(addUtcDays(dayKey, 1)).toISOString();

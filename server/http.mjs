@@ -18,6 +18,7 @@ const STATIC_FILES = new Map([
   ['/index.html', { fileName: 'index.html', contentType: 'text/html; charset=utf-8' }],
   ['/styles.css', { fileName: 'styles.css', contentType: 'text/css; charset=utf-8' }],
   ['/app.js', { fileName: 'app.js', contentType: 'text/javascript; charset=utf-8' }],
+  ['/runtime-config.js', { fileName: 'runtime-config.js', contentType: 'text/javascript; charset=utf-8' }],
   ['/favicon.svg', { fileName: 'favicon.svg', contentType: 'image/svg+xml' }],
   ['/robots.txt', { fileName: 'robots.txt', contentType: 'text/plain; charset=utf-8' }],
 ]);

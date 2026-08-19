@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+
 const CLIENT_CONFIG = Object.freeze({
   centsPerDollar: 100,
   countdownIntervalMs: 1_000,
@@ -5,20 +7,34 @@ const CLIENT_CONFIG = Object.freeze({
   stateRetryMs: 4_000,
   optionKeys: ['A', 'B', 'C', 'D', 'E', 'F'],
   visitorStorageKey: 'one-ad-space-visitor-id',
+  signalPointCount: 72,
+  signalMaximumPixelRatio: 2,
+  signalRotationMs: 18_000,
 });
 
 /**
  * @typedef {{ id: string, label: string, votes: number }} PulseOption
+ * @typedef {{ supabaseUrl: string, supabasePublishableKey: string, paymentsMode: string, deployment: string }} RuntimeConfig
+ * @typedef {{ bidId: string, status: string, round: number, amountCents: number, amountUsdt: string, deadline: string, slotDate: string, mode: string, network: string, recipientAddress: string | null, transactionHash: string | null, explorerUrl: string | null, verifiedAt: string | null }} Settlement
  * @typedef {{
  *   revision: number,
  *   serverTime: string,
  *   currentAd: { date: string, brandName: string, headline: string, destinationUrl: string, amountCents: number | null, wonAt: string | null },
- *   auction: { targetDate: string, closesAt: string, highestBidCents: number | null, leaderBrandName: string | null, minimumBidCents: number, bidCount: number, activity: Array<{ id: string, brandName: string, amountCents: number, placedAt: string }> },
+ *   auction: { targetDate: string, closesAt: string, publishAt?: string, status?: string, highestBidCents: number | null, leaderBrandName: string | null, minimumBidCents: number, bidCount: number, activity: Array<{ id: string, brandName: string, amountCents: number, placedAt: string }> },
  *   pulse: { date: string, questionId: string, prompt: string, options: PulseOption[], totalVotes: number, selectedOptionId: string | null },
  *   proof: { completedAuctions: number, lastSale: null | { date: string, brandName: string, amountCents: number } },
- *   config: { currency: string, locale: string, startingBidCents: number, minimumIncrementCents: number, maximumBidCents: number, timezone: string, fields: Record<string, number> }
+ *   settlement?: Settlement | null,
+ *   config: { currency: string, locale: string, startingBidCents: number, minimumIncrementCents: number, maximumBidCents: number, timezone: string, paymentsMode?: string, fields: Record<string, number> }
  * }} PublicState
  */
+
+const runtimeConfig =
+  /** @type {Window & { __ONE_AD_CONFIG__?: RuntimeConfig }} */ (window).__ONE_AD_CONFIG__ ?? {
+    supabaseUrl: '',
+    supabasePublishableKey: '',
+    paymentsMode: 'disabled',
+    deployment: 'local',
+  };
 
 class ApiError extends Error {
   /** @param {string} message @param {string} code @param {Record<string, unknown> | undefined} details */
@@ -60,7 +76,9 @@ const elements = {
   auctionPrice: getElement('auction-price'),
   auctionLeader: getElement('auction-leader'),
   activityList: /** @type {HTMLOListElement} */ (getElement('bid-activity-list')),
+  liveConnection: getElement('live-connection'),
   bidTargetDate: getElement('bid-target-date'),
+  bidPanel: getElement('bid-panel'),
   bidForm: /** @type {HTMLFormElement} */ (getElement('bid-form')),
   brandName: /** @type {HTMLInputElement} */ (getElement('brand-name')),
   contactEmail: /** @type {HTMLInputElement} */ (getElement('contact-email')),
@@ -72,6 +90,21 @@ const elements = {
   acceptedTerms: /** @type {HTMLInputElement} */ (getElement('accepted-terms')),
   formMessage: getElement('form-message'),
   bidSubmit: /** @type {HTMLButtonElement} */ (getElement('bid-submit')),
+  settlementPanel: getElement('settlement-panel'),
+  settlementKicker: getElement('settlement-kicker'),
+  settlementTitle: getElement('settlement-title'),
+  settlementCopy: getElement('settlement-copy'),
+  settlementAmount: getElement('settlement-amount'),
+  settlementAddressWrap: getElement('settlement-address-wrap'),
+  settlementAddress: getElement('settlement-address'),
+  settlementWarning: getElement('settlement-warning'),
+  settlementHashWrap: getElement('settlement-hash-wrap'),
+  transactionHash: /** @type {HTMLInputElement} */ (getElement('transaction-hash')),
+  settlementMessage: getElement('settlement-message'),
+  copyAddress: /** @type {HTMLButtonElement} */ (getElement('copy-address')),
+  verifyPayment: /** @type {HTMLButtonElement} */ (getElement('verify-payment')),
+  settlementReceipt: /** @type {HTMLAnchorElement} */ (getElement('settlement-receipt')),
+  signalCanvas: /** @type {HTMLCanvasElement} */ (getElement('signal-canvas')),
   toast: getElement('toast'),
   footerYear: getElement('footer-year'),
 };
@@ -82,6 +115,8 @@ let serverClockOffsetMs = 0;
 let toastTimer = 0;
 let rolloverRefreshStarted = false;
 let votePending = false;
+let paymentPending = false;
+let signalAnimationFrame = 0;
 const visitorId = getVisitorId();
 
 document.documentElement.classList.remove('no-js');
@@ -153,6 +188,7 @@ function renderState() {
   renderCurrentAd();
   renderAuction();
   renderPulse();
+  renderSettlement();
   configureBidForm();
   updateCountdown();
 }
@@ -189,13 +225,18 @@ function renderAuction() {
   );
   setText(elements.ledgerBids, String(auction.bidCount));
   setText(elements.auctionPrice, formatMoney(displayBid));
-  setText(
-    elements.auctionLeader,
-    auction.leaderBrandName
-      ? `${auction.leaderBrandName} currently owns the room.`
-      : 'No bids yet · opening price shown.',
-  );
+  const auctionStatus = auction.status ?? 'open';
+  const leaderMessage =
+    auctionStatus === 'awaiting_payment'
+      ? 'Bidding closed · winner settlement is in progress.'
+      : auctionStatus === 'paid'
+        ? 'USDT confirmed · tomorrow’s ad is secured.'
+        : auction.leaderBrandName
+          ? `${auction.leaderBrandName} currently owns the room.`
+          : 'No bids yet · opening price shown.';
+  setText(elements.auctionLeader, leaderMessage);
   setText(elements.bidTargetDate, `${formatDay(auction.targetDate, 'long')} · UTC`);
+  elements.bidPanel.classList.toggle('is-closed', auctionStatus !== 'open');
 
   elements.activityList.replaceChildren();
   if (auction.activity.length === 0) {
@@ -267,6 +308,91 @@ function renderPulse() {
   });
 }
 
+function renderSettlement() {
+  if (!state) return;
+  const settlement = state.settlement ?? null;
+  const auctionStatus = state.auction.status ?? 'open';
+  const amountContainer = elements.settlementAmount.parentElement;
+
+  elements.bidPanel.classList.toggle('is-settling', Boolean(settlement));
+  elements.bidForm.hidden = auctionStatus !== 'open' || Boolean(settlement);
+  elements.settlementPanel.hidden = auctionStatus === 'open' && !settlement;
+  elements.settlementMessage.classList.remove('is-visible', 'is-success');
+  elements.settlementMessage.textContent = '';
+
+  if (!settlement) {
+    if (auctionStatus === 'open') return;
+    setText(elements.settlementKicker, 'Auction sealed');
+    setText(elements.settlementTitle, auctionStatus === 'paid' ? 'Tomorrow is claimed.' : 'Settlement in progress.');
+    setText(
+      elements.settlementCopy,
+      auctionStatus === 'paid'
+        ? 'A confirmed winner has secured tomorrow’s only ad.'
+        : 'The leading bidder is inside a private payment window. The public result appears at 00:00 UTC.',
+    );
+    if (amountContainer) amountContainer.hidden = true;
+    elements.settlementAddressWrap.hidden = true;
+    elements.settlementWarning.hidden = true;
+    elements.settlementHashWrap.hidden = true;
+    elements.verifyPayment.hidden = true;
+    elements.settlementReceipt.hidden = true;
+    return;
+  }
+
+  if (amountContainer) amountContainer.hidden = false;
+  setText(elements.settlementAmount, settlement.amountUsdt);
+  elements.settlementReceipt.hidden = !settlement.explorerUrl;
+  if (settlement.explorerUrl) elements.settlementReceipt.href = settlement.explorerUrl;
+
+  if (settlement.status === 'paid') {
+    setText(elements.settlementKicker, 'Payment confirmed');
+    setText(elements.settlementTitle, 'Tomorrow is yours.');
+    setText(elements.settlementCopy, 'Your USDT transfer is verified. The ad publishes automatically at 00:00 UTC.');
+    elements.settlementAddressWrap.hidden = true;
+    elements.settlementWarning.hidden = true;
+    elements.settlementHashWrap.hidden = true;
+    elements.verifyPayment.hidden = true;
+    return;
+  }
+
+  setText(elements.settlementKicker, `You lead · settlement round ${settlement.round}`);
+  setText(elements.settlementTitle, 'Settle your one shot.');
+  setText(
+    elements.settlementCopy,
+    `Send the exact amount before ${new Intl.DateTimeFormat('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+    }).format(new Date(settlement.deadline))} UTC.`,
+  );
+  elements.verifyPayment.hidden = false;
+  elements.verifyPayment.disabled = paymentPending || settlement.mode === 'disabled';
+
+  if (settlement.mode === 'mainnet' && settlement.recipientAddress) {
+    elements.settlementAddressWrap.hidden = false;
+    elements.settlementWarning.hidden = false;
+    elements.settlementHashWrap.hidden = false;
+    setText(elements.settlementAddress, settlement.recipientAddress);
+    setText(elements.settlementWarning, 'Only send the exact amount as USDT on TRC-20. Other networks cannot be credited.');
+    const label = elements.verifyPayment.querySelector('span');
+    if (label) label.textContent = paymentPending ? 'Checking TronGrid…' : 'Verify on-chain payment';
+    return;
+  }
+
+  elements.settlementAddressWrap.hidden = true;
+  elements.settlementHashWrap.hidden = true;
+  elements.settlementWarning.hidden = false;
+  const label = elements.verifyPayment.querySelector('span');
+  if (settlement.mode === 'sandbox') {
+    setText(elements.settlementWarning, 'Sandbox mode: no funds move. Use the verifier to simulate a confirmed transfer.');
+    if (label) label.textContent = paymentPending ? 'Confirming sandbox…' : 'Simulate confirmed payment';
+  } else {
+    setText(elements.settlementWarning, 'Mainnet settlement is disabled for this deployment. No payment address is exposed.');
+    if (label) label.textContent = 'Payments disabled';
+  }
+}
+
 function configureBidForm() {
   if (!state) return;
   const { fields } = state.config;
@@ -293,9 +419,16 @@ function configureBidForm() {
 
 function updateCountdown() {
   if (!state) return;
+  const auctionStatus = state.auction.status ?? 'open';
+  const countdownTarget =
+    auctionStatus === 'open'
+      ? state.auction.closesAt
+      : state.settlement?.status === 'awaiting_payment'
+        ? state.settlement.deadline
+        : state.auction.publishAt ?? state.auction.closesAt;
   const remainingMs = Math.max(
     0,
-    new Date(state.auction.closesAt).getTime() - (Date.now() + serverClockOffsetMs),
+    new Date(countdownTarget).getTime() - (Date.now() + serverClockOffsetMs),
   );
   const totalSeconds = Math.floor(remainingMs / CLIENT_CONFIG.countdownIntervalMs);
   const hours = Math.floor(totalSeconds / (60 * 60));
@@ -306,7 +439,8 @@ function updateCountdown() {
   setText(elements.clockMinutes, pad(minutes));
   setText(elements.clockSeconds, pad(seconds));
   setText(elements.ledgerTime, `${pad(hours)}h ${pad(minutes)}m`);
-  setText(elements.signalCountdown, `${pad(hours)}:${pad(minutes)}:${pad(seconds)} left · UTC`);
+  const countdownPhase = auctionStatus === 'open' ? 'to close' : 'to publish';
+  setText(elements.signalCountdown, `${pad(hours)}:${pad(minutes)}:${pad(seconds)} ${countdownPhase} · UTC`);
 
   if (remainingMs === 0 && !rolloverRefreshStarted) {
     rolloverRefreshStarted = true;
@@ -450,6 +584,40 @@ async function submitBid(event) {
   }
 }
 
+async function verifySettlementPayment() {
+  if (!state?.settlement || paymentPending) return;
+  paymentPending = true;
+  renderSettlement();
+
+  try {
+    const nextState = await postJson('/api/payments/verify', {
+      transactionHash: elements.transactionHash.value.trim(),
+    });
+    paymentPending = false;
+    adoptState(nextState);
+    showToast('USDT confirmed on-chain. Tomorrow’s one ad is secured.');
+  } catch (error) {
+    console.error(error);
+    paymentPending = false;
+    renderSettlement();
+    elements.settlementMessage.textContent =
+      error instanceof Error ? error.message : 'The transfer could not be verified.';
+    elements.settlementMessage.classList.add('is-visible');
+  }
+}
+
+async function copySettlementAddress() {
+  const address = state?.settlement?.recipientAddress;
+  if (!address) return;
+  try {
+    await navigator.clipboard.writeText(address);
+    showToast('TRON receiving address copied.');
+  } catch (error) {
+    console.error(error);
+    showToast('The receiving address could not be copied.');
+  }
+}
+
 async function sharePulse() {
   if (!state) return;
   const shareData = {
@@ -472,18 +640,123 @@ async function sharePulse() {
   }
 }
 
+/** @param {string} label @param {'connected' | 'delayed'} status */
+function setLiveConnection(label, status) {
+  const labelNode = elements.liveConnection.lastChild;
+  if (labelNode) labelNode.textContent = ` ${label}`;
+  elements.liveConnection.classList.toggle('is-connected', status === 'connected');
+  elements.liveConnection.classList.toggle('is-delayed', status === 'delayed');
+}
+
 function connectLiveUpdates() {
+  if (runtimeConfig.supabaseUrl && runtimeConfig.supabasePublishableKey) {
+    const supabase = createClient(runtimeConfig.supabaseUrl, runtimeConfig.supabasePublishableKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    supabase
+      .channel('one-ad-space-public-feed')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'oas_public_events' },
+        () => void loadState(),
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') setLiveConnection('Supabase live', 'connected');
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setLiveConnection('Reconnecting', 'delayed');
+        }
+      });
+    return;
+  }
+
   const events = new EventSource(`/api/events?visitorId=${encodeURIComponent(visitorId)}`);
   events.addEventListener('state', (event) => {
     try {
       adoptState(JSON.parse(event.data));
+      setLiveConnection('Local live', 'connected');
     } catch (error) {
       console.error('Invalid live update.', error);
     }
   });
-  events.addEventListener('error', () => {
-    // EventSource reconnects automatically using the server-provided retry delay.
-  });
+  events.addEventListener('error', () => setLiveConnection('Reconnecting', 'delayed'));
+}
+
+function startSignalCanvas() {
+  const canvas = elements.signalCanvas;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const drawingContext = context;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function resize() {
+    const bounds = canvas.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, CLIENT_CONFIG.signalMaximumPixelRatio);
+    canvas.width = Math.max(1, Math.round(bounds.width * ratio));
+    canvas.height = Math.max(1, Math.round(bounds.height * ratio));
+    drawingContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  /** @param {number} timestamp */
+  function draw(timestamp) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const centerX = width * 0.54;
+    const centerY = height * 0.48;
+    const baseRadius = Math.min(width, height) * 0.31;
+    const rotation = (timestamp % CLIENT_CONFIG.signalRotationMs) / CLIENT_CONFIG.signalRotationMs;
+    const activity = Math.min(1, (state?.auction.bidCount ?? 0) / 12);
+
+    drawingContext.clearRect(0, 0, width, height);
+    drawingContext.lineWidth = 0.7;
+    drawingContext.strokeStyle = 'rgba(23, 23, 19, 0.18)';
+    drawingContext.beginPath();
+
+    for (let index = 0; index < CLIENT_CONFIG.signalPointCount; index += 1) {
+      const progress = index / CLIENT_CONFIG.signalPointCount;
+      const angle = progress * Math.PI * 6 + rotation * Math.PI * 2;
+      const pulse = Math.sin(angle * 2.3 + timestamp / 1_900) * (8 + activity * 13);
+      const radius = baseRadius * (0.22 + progress * 0.86) + pulse;
+      const x = centerX + Math.cos(angle) * radius * 1.18;
+      const y = centerY + Math.sin(angle) * radius * 0.72;
+
+      if (index === 0) drawingContext.moveTo(x, y);
+      else drawingContext.lineTo(x, y);
+    }
+    drawingContext.stroke();
+
+    for (let index = 0; index < CLIENT_CONFIG.signalPointCount; index += 1) {
+      const progress = index / CLIENT_CONFIG.signalPointCount;
+      const angle = progress * Math.PI * 6 + rotation * Math.PI * 2;
+      const radius = baseRadius * (0.22 + progress * 0.86);
+      const x = centerX + Math.cos(angle) * radius * 1.18;
+      const y = centerY + Math.sin(angle) * radius * 0.72;
+      const pointRadius = index % 9 === 0 ? 4.2 : index % 3 === 0 ? 2 : 1.1;
+      drawingContext.beginPath();
+      drawingContext.fillStyle = index % 9 === 0 ? '#ff6138' : index % 3 === 0 ? '#7062f0' : '#171713';
+      drawingContext.arc(x, y, pointRadius, 0, Math.PI * 2);
+      drawingContext.fill();
+    }
+
+    drawingContext.beginPath();
+    drawingContext.fillStyle = '#d9ff43';
+    drawingContext.strokeStyle = '#171713';
+    drawingContext.lineWidth = 1;
+    drawingContext.arc(centerX, centerY, 19 + activity * 9, 0, Math.PI * 2);
+    drawingContext.fill();
+    drawingContext.stroke();
+    drawingContext.fillStyle = '#171713';
+    drawingContext.font = '900 11px ui-sans-serif, sans-serif';
+    drawingContext.textAlign = 'center';
+    drawingContext.textBaseline = 'middle';
+    drawingContext.fillText('1/1', centerX, centerY + 0.5);
+
+    if (!reducedMotion) signalAnimationFrame = window.requestAnimationFrame(draw);
+  }
+
+  resize();
+  if (reducedMotion) draw(0);
+  else signalAnimationFrame = window.requestAnimationFrame(draw);
+  window.addEventListener('resize', resize, { passive: true });
 }
 
 function observeReveals() {
@@ -509,8 +782,12 @@ function observeReveals() {
 elements.headline.addEventListener('input', updateHeadlineCounter);
 elements.bidForm.addEventListener('submit', (event) => void submitBid(event));
 elements.shareButton.addEventListener('click', () => void sharePulse());
+elements.verifyPayment.addEventListener('click', () => void verifySettlementPayment());
+elements.copyAddress.addEventListener('click', () => void copySettlementAddress());
 window.setInterval(updateCountdown, CLIENT_CONFIG.countdownIntervalMs);
+window.addEventListener('pagehide', () => window.cancelAnimationFrame(signalAnimationFrame), { once: true });
 
 observeReveals();
+startSignalCanvas();
 void loadState();
 connectLiveUpdates();

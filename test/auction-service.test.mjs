@@ -141,3 +141,16 @@ test('persisted state survives a service restart', async (context) => {
   assert.equal(persisted.auction.bids.length, 1);
   assert.equal(persisted.revision, 1);
 });
+
+test('local fallback closes bidding at 23:00 UTC instead of silently accepting late bids', async (context) => {
+  const harness = await createHarness('2026-08-19T23:00:00.000Z');
+  context.after(harness.cleanup);
+
+  await assert.rejects(
+    harness.service.placeBid(VALID_BID),
+    (error) => error instanceof AppError && error.code === 'AUCTION_CLOSED',
+  );
+  const state = await harness.service.getPublicState();
+  assert.equal(state.auction.status, 'awaiting_payment');
+  assert.equal(state.auction.closesAt, '2026-08-19T23:00:00.000Z');
+});

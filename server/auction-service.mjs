@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { addUtcDays, getUtcDayEnd, getUtcDayKey, getUtcDayNumber } from './date.mjs';
+import { addUtcDays, getUtcDayAtHour, getUtcDayEnd, getUtcDayKey } from './date.mjs';
 import { AppError } from './errors.mjs';
+import { getDailyQuestion } from './questions.mjs';
 import { normalizeVisitorId, validateBidInput, validateVoteInput } from './validation.mjs';
 
 /** @typedef {import('./types.d.mts').AppConfig} AppConfig */
@@ -73,6 +74,15 @@ export class AuctionService {
 
     return this.#store.transact((state) => {
       this.#rollOver(state, now);
+      const closesAt = new Date(
+        getUtcDayAtHour(getUtcDayKey(now), this.#config.auction.closeHourUtc),
+      );
+      if (now >= closesAt) {
+        throw new AppError('This auction is no longer accepting bids.', {
+          code: 'AUCTION_CLOSED',
+          status: 409,
+        });
+      }
       const highestBid = this.#getHighestBid(state.auction.bids);
       const minimumBidCents = highestBid
         ? highestBid.amountCents + this.#config.auction.minimumIncrementCents
@@ -228,6 +238,8 @@ export class AuctionService {
     const selectedOptionId = voterHash && poll ? (poll.voters[voterHash] ?? null) : null;
     const lastSale = [...state.history].reverse().find((entry) => entry.winner !== null) ?? null;
     const lastWinner = lastSale?.winner ?? null;
+    const closesAt = getUtcDayAtHour(today, this.#config.auction.closeHourUtc);
+    const publishAt = getUtcDayEnd(today);
 
     return {
       revision: state.revision,
@@ -235,7 +247,9 @@ export class AuctionService {
       currentAd: { ...state.currentAd },
       auction: {
         targetDate: state.auction.targetDate,
-        closesAt: getUtcDayEnd(today),
+        closesAt,
+        publishAt,
+        status: now.toISOString() < closesAt ? 'open' : 'awaiting_payment',
         highestBidCents: highestBid?.amountCents ?? null,
         leaderBrandName: highestBid?.brandName ?? null,
         minimumBidCents,
@@ -288,9 +302,7 @@ export class AuctionService {
 
   /** @param {string} dayKey */
   #getQuestion(dayKey) {
-    const questions = this.#config.poll.questions;
-    const index = ((getUtcDayNumber(dayKey) % questions.length) + questions.length) % questions.length;
-    return questions[index];
+    return getDailyQuestion(this.#config, dayKey);
   }
 
   /** @param {Bid[]} bids @returns {Bid | null} */

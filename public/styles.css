@@ -1717,3 +1717,234 @@
     }
   }
 }
+
+@layer components {
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer sections {
+  .hero {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .signal-canvas {
+    position: absolute;
+    z-index: -1;
+    top: 2%;
+    left: 35%;
+    width: 68%;
+    height: 94%;
+    opacity: 0.38;
+    pointer-events: none;
+    filter: contrast(1.08);
+    -webkit-mask-image: radial-gradient(circle at center, #000 0%, rgba(0, 0, 0, 0.86) 42%, transparent 76%);
+    mask-image: radial-gradient(circle at center, #000 0%, rgba(0, 0, 0, 0.86) 42%, transparent 76%);
+  }
+
+  .chain-proof {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 25px;
+  }
+
+  .chain-proof span {
+    display: inline-flex;
+    min-height: 30px;
+    align-items: center;
+    gap: 7px;
+    padding-inline: 11px;
+    color: rgba(255, 255, 255, 0.58);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 999px;
+    font-size: 8px;
+    font-weight: 850;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .chain-proof i {
+    width: 6px;
+    height: 6px;
+    background: var(--acid);
+    border-radius: 50%;
+    box-shadow: 0 0 12px var(--acid);
+  }
+
+  .live-pill.is-connected {
+    color: var(--acid);
+  }
+
+  .live-pill.is-delayed {
+    color: #ffc45c;
+  }
+
+  .live-pill.is-delayed i {
+    background: #ffc45c;
+  }
+
+  .settlement-panel {
+    padding: 28px 26px 26px;
+  }
+
+  .settlement-panel__signal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #5d7400;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .settlement-panel__signal i {
+    width: 8px;
+    height: 8px;
+    background: var(--acid-dark);
+    border-radius: 50%;
+    animation: pulse 1.8s infinite;
+  }
+
+  .settlement-panel h3 {
+    margin: 14px 0 7px;
+    font-size: 35px;
+    letter-spacing: -0.055em;
+    line-height: 1;
+  }
+
+  .settlement-panel > p {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .settlement-amount {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    margin: 25px 0 18px;
+    padding: 19px;
+    background: var(--acid);
+    border: 1px solid var(--ink);
+    border-radius: 10px;
+  }
+
+  .settlement-amount > span,
+  .settlement-address > span {
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .settlement-amount strong {
+    font-size: 29px;
+    letter-spacing: -0.05em;
+    line-height: 1;
+  }
+
+  .settlement-amount small {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .settlement-address {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 15px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+
+  .settlement-address > span {
+    grid-column: 1 / -1;
+    color: var(--muted);
+  }
+
+  .settlement-address code {
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .settlement-address button {
+    padding: 6px 9px;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 8px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .settlement-warning {
+    margin: 10px 0 18px;
+    color: #8a421e !important;
+    font-size: 9px !important;
+  }
+
+  .settlement-hash {
+    margin-top: 19px;
+  }
+
+  .settlement-receipt {
+    display: block;
+    margin-top: 16px;
+    color: #587200;
+    font-size: 10px;
+    font-weight: 900;
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .bid-panel.is-settling .bid-panel__header {
+    background: var(--acid);
+  }
+
+  .bid-panel.is-closed #bid-form {
+    opacity: 0.52;
+    pointer-events: none;
+  }
+}
+
+@layer responsive {
+  @media (max-width: 980px) {
+    .signal-canvas {
+      top: 0;
+      left: 15%;
+      width: 100%;
+      height: 62%;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .signal-canvas {
+      left: 5%;
+      width: 110%;
+      opacity: 0.26;
+    }
+
+    .chain-proof {
+      gap: 6px;
+    }
+
+    .settlement-panel {
+      padding: 22px 18px;
+    }
+
+    .settlement-amount {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 10px;
+    }
+  }
+}

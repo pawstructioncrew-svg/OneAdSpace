@@ -20,6 +20,38 @@ export interface FieldLimits {
   visitorIdMaximumLength: number;
 }
 
+export interface PlatformConfig {
+  supabaseUrl: string;
+  supabaseSecretKey: string;
+  voterHashSalt: string;
+  paymentsMode: 'disabled' | 'sandbox' | 'mainnet';
+  cronSecret: string;
+  tron: {
+    recipientAddress: string;
+    usdtContract: string;
+    apiOrigin: string;
+    apiKey: string;
+    explorerOrigin: string;
+  };
+}
+
+export interface VerifiedTransfer {
+  transactionHash: string;
+  fromAddress: string;
+  toAddress: string;
+  amountMicroUsdt: string;
+  blockTimestamp: string;
+  raw: Record<string, unknown>;
+}
+
+export interface PaymentVerifier {
+  verify(input: {
+    transactionHash: string;
+    expectedAmountMicroUsdt: bigint;
+    notBefore: Date;
+  }): Promise<VerifiedTransfer>;
+}
+
 export interface AppConfig {
   appName: string;
   host: string;
@@ -40,6 +72,9 @@ export interface AppConfig {
     maximumBidCents: number;
     historyLimit: number;
     publicActivityLimit: number;
+    closeHourUtc: number;
+    winnerSettlementMinutes: number;
+    runnerUpSettlementMinutes: number;
     timezone: string;
   };
   fields: FieldLimits;
@@ -120,6 +155,8 @@ export interface PublicState {
   auction: {
     targetDate: string;
     closesAt: string;
+    publishAt?: string;
+    status?: string;
     highestBidCents: number | null;
     leaderBrandName: string | null;
     minimumBidCents: number;

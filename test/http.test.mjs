@@ -64,6 +64,10 @@ test('HTTP server delivers the app, secure API state, bids, and pulse votes', as
   assert.equal(healthResponse.status, 200);
   assert.deepEqual(await healthResponse.json(), { status: 'ok', service: 'One Ad Space' });
 
+  const runtimeConfigResponse = await fetch(`${baseUrl}/runtime-config.js`);
+  assert.equal(runtimeConfigResponse.status, 200);
+  assert.match(await runtimeConfigResponse.text(), /__ONE_AD_CONFIG__/);
+
   const pageResponse = await fetch(baseUrl);
   assert.equal(pageResponse.status, 200);
   assert.match(pageResponse.headers.get('content-security-policy') ?? '', /default-src 'self'/);

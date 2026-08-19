@@ -11,6 +11,7 @@
     <title>One Ad Space — The internet gets one ad</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/styles.css">
+    <script src="/runtime-config.js"></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -40,6 +41,7 @@
 
     <main id="main">
       <section class="hero shell" aria-labelledby="hero-title">
+        <canvas class="signal-canvas" id="signal-canvas" aria-hidden="true"></canvas>
         <div class="hero__copy reveal">
           <p class="eyebrow"><span>01</span> A tiny rebellion against infinite inventory</p>
           <h1 id="hero-title">The internet<br>gets <em>one ad.</em></h1>
@@ -90,7 +92,7 @@
           <div class="ledger-cell">
             <span class="ledger-cell__label">Auction closes</span>
             <strong id="ledger-time">—</strong>
-            <span class="ledger-cell__meta">Midnight UTC · every day</span>
+            <span class="ledger-cell__meta">23:00 UTC · settlement follows</span>
           </div>
           <div class="ledger-cell ledger-cell--action">
             <a href="#auction">Place the next bid <span aria-hidden="true">↗</span></a>
@@ -127,8 +129,13 @@
             <p class="eyebrow eyebrow--light"><span>03</span> The only slot on the internet</p>
             <h2 id="auction-title">Own all of<br><em>tomorrow.</em></h2>
             <p class="auction__lede">
-              The highest valid bid at 00:00 UTC becomes the only ad on this page for the next 24 hours. No second place. No remnant inventory.
+              Bidding closes at 23:00 UTC. The leader gets a private 45-minute USDT settlement window; only a confirmed payer becomes tomorrow’s one and only ad.
             </p>
+            <div class="chain-proof" role="group" aria-label="Settlement guarantees">
+              <span><i aria-hidden="true"></i> USDT · TRC-20</span>
+              <span>On-chain verified</span>
+              <span>No wallet custody</span>
+            </div>
 
             <div class="auction-clock" role="timer" aria-label="Time left in auction">
               <div><strong id="clock-hours">--</strong><span>hours</span></div>
@@ -147,7 +154,7 @@
             <div class="bid-activity">
               <div class="bid-activity__title">
                 <span>Live bid activity</span>
-                <span class="live-pill"><i aria-hidden="true"></i> Live</span>
+                <span class="live-pill" id="live-connection"><i aria-hidden="true"></i> Connecting</span>
               </div>
               <ol id="bid-activity-list">
                 <li class="bid-activity__empty">No bids yet. The first move is yours.</li>
@@ -155,12 +162,37 @@
             </div>
           </div>
 
-          <div class="bid-panel reveal reveal--delay">
+          <div class="bid-panel reveal reveal--delay" id="bid-panel">
             <div class="bid-panel__header">
               <p>Bid for</p>
               <strong id="bid-target-date">Tomorrow</strong>
               <span>24 hours · 1 exclusive placement</span>
             </div>
+
+            <section class="settlement-panel" id="settlement-panel" aria-labelledby="settlement-title" hidden>
+              <div class="settlement-panel__signal"><i aria-hidden="true"></i><span id="settlement-kicker">Winning bid detected</span></div>
+              <h3 id="settlement-title">Settle your one shot.</h3>
+              <p id="settlement-copy">Send the exact amount before the timer reaches zero.</p>
+              <div class="settlement-amount">
+                <span>Exact amount</span>
+                <strong><span id="settlement-amount">—</span> <small>USDT</small></strong>
+              </div>
+              <div class="settlement-address" id="settlement-address-wrap">
+                <span>TRON receiving address</span>
+                <code id="settlement-address">—</code>
+                <button type="button" id="copy-address">Copy address</button>
+              </div>
+              <p class="settlement-warning" id="settlement-warning">Only send USDT on TRC-20. Other networks cannot be credited.</p>
+              <label class="field settlement-hash" id="settlement-hash-wrap">
+                <span>Transaction hash</span>
+                <input id="transaction-hash" type="text" spellcheck="false" autocomplete="off" placeholder="64-character TRON transaction hash">
+              </label>
+              <div class="form-message" id="settlement-message" role="status" aria-live="polite"></div>
+              <button class="button button--acid button--wide" id="verify-payment" type="button">
+                <span>Verify on-chain payment</span><span aria-hidden="true">↗</span>
+              </button>
+              <a class="settlement-receipt" id="settlement-receipt" href="#" target="_blank" rel="noopener" hidden>Open verified transaction ↗</a>
+            </section>
 
             <form id="bid-form" novalidate>
               <div class="field-row">
@@ -197,7 +229,7 @@
 
               <label class="check-field">
                 <input id="accepted-terms" name="acceptedTerms" type="checkbox" required>
-                <span>I understand this is a binding bid commitment. The winner is published automatically and contacted for settlement.</span>
+                <span>I understand this is a binding bid commitment. If I lead at 23:00 UTC, this browser receives a time-limited USDT settlement offer.</span>
               </label>
 
               <div class="form-message" id="form-message" role="status" aria-live="polite"></div>
@@ -226,7 +258,7 @@
             <span class="mechanic__number">02</span>
             <div class="mechanic__icon" aria-hidden="true">◷</div>
             <h3>Win at midnight</h3>
-            <p>The highest valid bid when the UTC clock reaches zero wins tomorrow’s entire slot.</p>
+            <p>At 23:00 UTC the leader gets 45 minutes to settle the exact winning amount in USDT.</p>
           </li>
           <li class="mechanic reveal reveal--delay-2">
             <span class="mechanic__number">03</span>
@@ -256,7 +288,7 @@
       </a>
       <p>One site. One ad. One day at a time.</p>
       <div class="site-footer__meta">
-        <span>Auctions close daily at 00:00 UTC</span>
+        <span>Bids close daily at 23:00 UTC · Ads publish at 00:00 UTC</span>
         <span>© <span id="footer-year">2026</span> One Ad Space</span>
       </div>
     </footer>

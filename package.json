@@ -8,18 +8,27 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "node --watch server/index.mjs",
-    "start": "node server/index.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && node --watch server/index.mjs",
+    "start": "npm run build && node server/index.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-reporter=spec",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "validate:html": "html-validate public/index.html",
+    "validate:sql": "node scripts/validate-sql.mjs",
+    "test": "npm run build && node --test --test-reporter=spec",
+    "check": "npm run lint && npm run typecheck && npm run validate:html && npm run validate:sql && npm test"
   },
   "devDependencies": {
     "@eslint/js": "^9.34.0",
+    "@libpg-query/parser": "^17.6.10",
     "@types/node": "^22.17.2",
+    "esbuild": "^0.28.2",
     "eslint": "^9.34.0",
     "globals": "^16.3.0",
+    "html-validate": "^10.0.0",
     "typescript": "^5.9.2"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.112.3"
   }
 }
