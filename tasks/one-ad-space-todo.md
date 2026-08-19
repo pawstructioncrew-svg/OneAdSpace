@@ -38,7 +38,7 @@ KISS wins over framework/database adoption for the first shippable version: Node
 - [x] 6. Write operator-facing README and environment documentation.
 - [x] 7. Run lint, type-check, tests, production start/health smoke test, responsive UI review, and `git diff --check`/`git diff --stat`.
 - [x] 8. Perform an independent release-review pass over security, privacy, accessibility, state transitions, and scope; fix findings and repeat step 7 until clean.
-- [ ] 9. Commit and push only to `arena/01a01b80-oneadspace`.
+- [x] 9. Commit and push only to `arena/01a01b80-oneadspace`.
 
 ## Risks and mitigations
 
